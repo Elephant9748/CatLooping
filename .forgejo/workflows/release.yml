@@ -4,7 +4,8 @@ on:
   workflow_dispatch:
 
 env:
-  BIN_NAME: paperbackup
+  BIN_NAME: paperpass
+  ZIG_VERSION: 0.17.1
 
 jobs:
   create-release:
@@ -15,23 +16,13 @@ jobs:
       - name: Create resolv.conf
         run: |
           set -ex
-          echo 'nameserver 1.1.1.1' >/etc/resolv.conf
-          echo 'nameserver 1.1.0.0' >>/etc/resolv.conf
+          echo 'nameserver 9.9.9.9' >/etc/resolv.conf
+          echo 'nameserver 149.112.112.112' >>/etc/resolv.conf
 
-      - name: Install dependencies
+      - name: Archlinux -Syu
         shell: bash
         run: | 
           pacman --noconfirm -Syu && pacman --needed --noconfirm -S base-devel cmake ninja curl jq nodejs git openssl wget
-
-      - name: Checkout code
-        uses: https://code.forgejo.org/actions/checkout@v5
-        with:
-          fetch-depth: 0
-
-      - name: Setup rust toolchain
-        uses: https://code.forgejo.org/theoparis/rust-toolchain@master
-        with:
-          toolchain: stable
 
       - name: Forgejo Cli
         shell: bash
@@ -44,6 +35,11 @@ jobs:
           fj version
           echo "------------------------"
           echo "Forgejo install success."
+
+      - name: Checkout code
+        uses: https://code.forgejo.org/actions/checkout@v5
+        with:
+          fetch-depth: 0
 
       - name: Get latest tag
         run: |
@@ -78,8 +74,18 @@ jobs:
             rust: stable
             target: x86_64-unknown-linux-musl
             name: x86_64-linux-musl
+          - build: aarch64_gnu
+            container: archlinux:latest
+            rust: stable
+            target: aarch64-unknown-linux-gnu
+            name: aarch64-linux
+          - build: aarch64-musl
+            container: archlinux:latest
+            rust: stable
+            target: aarch64-unknown-linux-musl
+            name: aarch64-linux-musl
 
-    runs-on: codeberg-tiny-lazy
+    runs-on: codeberg-tiny
     container: 
       image: ${{ matrix.info.container }}
     name: ${{ matrix.info.name }}
@@ -89,10 +95,10 @@ jobs:
       - name: Create resolv.conf
         run: |
           set -ex
-          echo 'nameserver 1.1.1.1' >/etc/resolv.conf
-          echo 'nameserver 1.1.0.0' >>/etc/resolv.conf
+          echo 'nameserver 9.9.9.9' >/etc/resolv.conf
+          echo 'nameserver 149.112.112.112' >>/etc/resolv.conf
 
-      - name: Install dependencies
+      - name: Archlinux -Syu
         shell: bash
         run: | 
           pacman --noconfirm -Syu && pacman --needed --noconfirm -S base-devel cmake ninja curl jq nodejs git
@@ -106,25 +112,30 @@ jobs:
           toolchain: ${{ matrix.info.rust }}
           targets: ${{ matrix.info.target }}
 
-      - name: Rust version
-        run: |
-          rustc --version
-          rustup toolchain list
-          echo ${{ matrix.info.target }}
+      - name: Install Zig
+        uses: https://codeberg.org/mlugg/setup-zig@v2
+        with:
+          version: ${{ env.ZIG_VERSION }}
 
-      - name: Forgejo Cli
-        shell: bash
+      - name: Install cargo-zigbuild
         run: |
-          cargo install forgejo-cli
-          fj version
-          echo "------------------------"
-          echo "Forgejo install success."
+          cargo install cargo-zigbuild
+
+      # - name: Forgejo Cli
+      #   shell: bash
+      #   run: |
+      #     wget https://codeberg.org/forgejo-contrib/forgejo-cli/releases/download/v0.3.0/forgejo-cli-linux.gz
+      #     gzip -dk forgejo-cli-linux.gz
+      #     mv forgejo-cli-linux fj
+      #     chmod +x fj
+      #     install -Dm755 fj /usr/local/bin/
+      #     fj version
+      #     echo "------------------------"
+      #     echo "Forgejo install success."
 
       - name: Build release
         run: |
-          rustup target add ${{ matrix.info.target }}
-          pwd
-          cargo build --release --target ${{ matrix.info.target }}
+          cargo zigbuild --profile release-small --target ${{ matrix.info.target }}
 
       - name: Packaging tar
         shell: bash
