@@ -133,15 +133,15 @@ dependencies = [
 
 [[package]]
 name = "base64"
-version = "0.22.1"
+version = "0.23.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6"
+checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
 
 [[package]]
 name = "base64-stream"
-version = "6.0.0"
+version = "7.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "42ed9ea8f4336e229ac62f68615a81a907d7e4de3cf61aa9fd5f8b52fa0a689a"
+checksum = "b5153b3203b19260c5e02485d4adefe13f40b7a782076726596d5b317c297ea2"
 dependencies = [
  "base64",
 ]
@@ -1108,7 +1108,7 @@ dependencies = [
 
 [[package]]
 name = "paperbackup"
-version = "1.2.1"
+version = "1.2.2"
 dependencies = [
  "base64-stream",
  "chrono",
