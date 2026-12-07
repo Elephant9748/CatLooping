@@ -110,7 +110,7 @@ jobs:
         run: |
           sudo apt update
           sudo apt install -y --no-install-recommends \
-          zsh xz-utils liblz4-tool musl-tools brotli zstd
+          zsh xz-utils lz4 musl-tools brotli zstd
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@master
