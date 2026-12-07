@@ -17,6 +17,21 @@ on:
 
 permissions:
   contents: write
+env:
+  # For some builds, we use cross to test on 32-bit and big-endian
+  # systems.
+  CARGO: cargo
+  # When CARGO is set to CROSS, this is set to `--target matrix.target`.
+  TARGET_FLAGS:
+  # When CARGO is set to CROSS, TARGET_DIR includes matrix.target.
+  TARGET_DIR: ./target
+  # Emit backtraces on panics.
+  RUST_BACKTRACE: 1
+  # Build static releases with PCRE2.
+  # PCRE2_SYS_STATIC: 1
+  ZIG_VERSION: 0.17.1
+  CARGO_PROFILE: release-small
+  BIN_NAME: paperbackup
 
 jobs:
   create-release:
@@ -52,7 +67,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         # run: gh release create $VERSION --draft --verify-tag --latest --notes-from-tag --title paperbackup-$VERSION
-        run: gh release create $VERSION -d --latest --generate-notes --title paperbackup-$VERSION
+        run: gh release create $VERSION -d --latest --generate-notes --title ${{ env.BIN_NAME }}-$VERSION
     outputs:
       version: ${{ env.VERSION }}
 
@@ -60,45 +75,30 @@ jobs:
     name: ${{ matrix.name }}
     needs: ["create-release"]
     runs-on: ${{ matrix.os }}
-    env:
-      # For some builds, we use cross to test on 32-bit and big-endian
-      # systems.
-      CARGO: cargo
-      # When CARGO is set to CROSS, this is set to `--target matrix.target`.
-      TARGET_FLAGS:
-      # When CARGO is set to CROSS, TARGET_DIR includes matrix.target.
-      TARGET_DIR: ./target
-      # Bump this as appropriate. We pin to a version to make sure CI
-      # continues to work as cross releases in the past have broken things
-      # in subtle ways.
-      CROSS_VERSION: v0.2.5
-      # Emit backtraces on panics.
-      RUST_BACKTRACE: 1
-      # Build static releases with PCRE2.
-      # PCRE2_SYS_STATIC: 1
     strategy:
       fail-fast: false
       matrix:
         include:
-          - build: linux
+          - build: x86_64_gnu
             os: ubuntu-latest
             rust: stable
-            name: x86_64-linux-gnu
             target: x86_64-unknown-linux-gnu
-            strip: x86_64-linux-gnu-strip
-          - build: linux-musl
+            name: x86_64-linux-gnu
+          - build: x86_64-musl
             os: ubuntu-latest
             rust: stable
-            name: x86_64-linux-musl
             target: x86_64-unknown-linux-musl
-            strip: x86_64-linux-musl-strip
-          - build: stable-aarch64
+            name: x86_64-linux-musl
+          - build: aarch64-gnu
             os: ubuntu-latest
             rust: stable
-            name: aarch64-linux-gnu
             target: aarch64-unknown-linux-gnu
-            strip: aarch64-linux-gnu-strip
-            qemu: qemu-aarch64
+            name: aarch64-linux-gnu
+          - build: aarch64-musl
+            os: ubuntu-latest
+            rust: stable
+            target: aarch64-unknown-linux-musl
+            name: aarch64-linux-musl
 
     steps:
       - name: Checkout repository
@@ -118,42 +118,26 @@ jobs:
           toolchain: ${{ matrix.rust }}
           target: ${{ matrix.target }}
 
-      - name: Use Cross
-        if: matrix.os == 'ubuntu-latest' && matrix.target != ''
-        shell: bash
+      - name: Install Zig Bin
         run: |
-          # In the past, new releases of 'cross' have broken CI. So for now, we
-          # pin it. We also use their pre-compiled binary releases because cross
-          # has over 100 dependencies and takes a bit to compile.
-          dir="$RUNNER_TEMP/cross-download"
-          mkdir "$dir"
-          echo "$dir" >> $GITHUB_PATH
-          cd "$dir"
-          curl -LO "https://github.com/cross-rs/cross/releases/download/$CROSS_VERSION/cross-x86_64-unknown-linux-musl.tar.gz"
-          tar -xf cross-x86_64-unknown-linux-musl.tar.gz
-          echo "CARGO=cross" >> $GITHUB_ENV
+          curl -fL -o zig.tar.xz "https://ziglang.org/download/${{ env.ZIG_VERSION }}/zig-x86_64-linux-${{ env.ZIG_VERSION }}.tar.xz"
+          tar xJf zig.tar.xz
+          sudo mv zig-x86_64-linux-${{ env.ZIG_VERSION }} /usr/local/zig
+          echo "/usr/local/zig" >> $GITHUB_PATH
 
-      - name: Set target variables
-        shell: bash
+      - name: Install cargo-zigbuild
         run: |
-          echo "TARGET_FLAGS=--target ${{ matrix.target }}" >> $GITHUB_ENV
-          echo "TARGET_DIR=./target/${{ matrix.target }}" >> $GITHUB_ENV
+          cargo install cargo-zigbuild
 
-      - name: Show command used for Cargo
-        shell: bash
-        run: |
-          echo "cargo command is: ${{ env.CARGO }}"
-          echo "target flag is: ${{ env.TARGET_FLAGS }}"
-          echo "target dir is: ${{ env.TARGET_DIR }}"
 
       - name: Build release binary
         shell: bash
         run: |
-          ${{ env.CARGO }} build --verbose --release ${{ env.TARGET_FLAGS }}
+          cargo zigbuild --profile release-small --target ${{ matrix.target }}
           if [ "${{ matrix.os }}" = "windows-latest" ]; then
-          bin="target/${{ matrix.target }}/release/paperbackup.exe"
+          bin="target/${{ matrix.target }}/${{ env.CARGO_PROFILE }}/${{ env.BIN_NAME }}.exe"
           else
-          bin="target/${{ matrix.target }}/release/paperbackup"
+          bin="target/${{ matrix.target }}/${{ env.CARGO_PROFILE }}/${{ env.BIN_NAME }}"
           fi
           echo "BIN=$bin" >> $GITHUB_ENV
 
@@ -171,7 +155,7 @@ jobs:
         shell: bash
         run: |
           version="${{ needs.create-release.outputs.version }}"
-          echo "ARCHIVE=paperbackup-$version-${{ matrix.name }}" >> $GITHUB_ENV
+          echo "ARCHIVE=${{ env.BIN_NAME }}-$version-${{ matrix.name }}" >> $GITHUB_ENV
 
       - name: Creating directory for archive
         shell: bash
