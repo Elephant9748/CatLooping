@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
 
 env:
-  BIN_NAME: paperpass
+  BIN_NAME: paperbackup
   ZIG_VERSION: 0.17.1
 
 jobs:
